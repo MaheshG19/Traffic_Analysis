@@ -66,7 +66,7 @@ Default levels: load below 3 is **LOW**, below 7 is **MEDIUM**, otherwise **HIGH
 Developed and tested on Windows with Python 3.14, CPU only (no GPU needed).
 
 ```bash
-git clone https://github.com/<MaheshG19>/ai-traffic-management-system.git
+git clone https://github.com/<MaheshG19>/Traffic_Analysis.git
 cd ai-traffic-management-system
 
 python -m venv .venv
