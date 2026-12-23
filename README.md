@@ -6,9 +6,17 @@ Built with Python, Flask, YOLO11, OpenCV, ByteTrack and OpenVINO.
 
 ## Screenshots
 
-| Analyzer | Dashboard |
-|---|---|
-| ![Analyzer](docs/screenshots/analyzer.png) | ![Dashboard](docs/screenshots/dashboard.png) |
+### Analyzer: live detection with congestion level and stats
+![Analyzer](docs/screenshots/analyzer.png)
+
+### Video analysis with live numbers
+![Video analysis](docs/screenshots/video.png)
+
+### Session details
+![Session stats](docs/screenshots/session-stats.png)
+
+### Dashboard
+![Dashboard](docs/screenshots/dashboard.png)
 
 ## Features
 
