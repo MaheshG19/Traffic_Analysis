@@ -1,0 +1,63 @@
+# ---- Python ----
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+.env
+
+# ---- Editors / OS ----
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# ---- Database (created at runtime) ----
+*.db
+*.db-wal
+*.db-shm
+*.sqlite3
+
+# ---- Uploads and generated results (may contain people and licence plates) ----
+uploads/
+static/results/
+report_session_*.csv
+learned_roi.json
+traffic_bytetrack.yaml
+
+# ---- AI models (downloaded and exported by setup_models.py) ----
+*.pt
+*.onnx
+*_openvino_model/
+runs/
+
+# ---- Training data and labeling work ----
+dataset/
+dataset_final/
+dataset_yolo/
+dataset_yolo.zip
+labeling/
+raw_videos/
+raw_images/
+
+# ---- Videos, archives and loose pictures in the project root (screenshots live in docs/) ----
+*.mp4
+*.avi
+*.mov
+*.mkv
+*.webm
+*.m4v
+*.zip
+/*.jpg
+/*.jpeg
+/*.png
+/*.webp
+
+# ---- Scratch files from the step-by-step build (delete a line to publish that file) ----
+phase*.py
+tune_test*.py
+test_setup.py
+check_person.py
+apply_fix.py
+backup_before_fix/
+*.log

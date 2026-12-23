@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Traffic Dashboard</title>
+<style>
+  :root { --bg:#f4f6f8; --card:#fff; --text:#1d2733; --muted:#66727f; --line:#e1e6eb; --accent:#2563eb; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#12161b; --card:#1b222a; --text:#e8edf2; --muted:#93a0ad; --line:#2b3540; --accent:#5b8cff; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, Segoe UI, Arial, sans-serif; background:var(--bg); color:var(--text); }
+  header { padding:14px 20px; border-bottom:1px solid var(--line); background:var(--card);
+           display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; }
+  header h1 { margin:0; font-size:20px; }
+  a { color:var(--accent); text-decoration:none; }
+  .controls { display:flex; gap:12px; align-items:center; flex-wrap:wrap; font-size:14px; }
+  select, button { padding:7px 10px; border:1px solid var(--line); border-radius:8px; background:var(--card); color:var(--text); font-size:13px; }
+  main { max-width:1150px; margin:0 auto; padding:16px; display:grid; gap:14px; grid-template-columns: repeat(6, 1fr); }
+  .kpi, .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px; }
+  .kpi { grid-column: span 1; }
+  .kpi b { display:block; font-size:22px; } .kpi span { color:var(--muted); font-size:12px; }
+  .card { grid-column: span 3; }
+  .card.wide { grid-column: span 6; }
+  .card h3 { margin:0 0 8px; font-size:14px; }
+  .card small { color:var(--muted); display:block; margin-bottom:6px; font-size:12px; line-height:1.4; }
+  .chart { position:relative; height:250px; }
+  @media (max-width: 900px) { main { grid-template-columns: repeat(2, 1fr); } .card, .card.wide { grid-column: span 2; } }
+  table { width:100%; border-collapse:collapse; font-size:12.5px; }
+  th, td { text-align:left; padding:6px 5px; border-bottom:1px solid var(--line); }
+  th { color:var(--muted); font-weight:600; }
+  .tablewrap { overflow-x:auto; }
+  .empty { color:var(--muted); font-size:14px; padding:6px 0; }
+  .danger { color:#d33; cursor:pointer; background:none; border:0; padding:0 4px; }
+</style>
+<script src="/static/chart.umd.min.js"></script>
+<script>
+  /* Uses a local copy if you saved one, otherwise loads Chart.js from the internet. */
+  if (typeof Chart === 'undefined') {
+    document.write('<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"><\/script>');
+  }
+</script>
+</head>
+<body>
+<header>
+  <h1>Traffic Dashboard</h1>
+  <div class="controls">
+    <a href="/">&larr; Analyzer</a>
+    <label>Period
+      <select id="range" onchange="load()">
+        <option value="1">Last 24 hours</option>
+        <option value="7" selected>Last 7 days</option>
+        <option value="30">Last 30 days</option>
+        <option value="0">All time</option>
+      </select>
+    </label>
+    <label><input type="checkbox" id="auto" onchange="setAuto()"> Auto-refresh</label>
+  </div>
+</header>
+
+<main>
+  <div class="kpi"><b id="k-sessions">0</b><span>Sessions</span></div>
+  <div class="kpi"><b id="k-cross">0</b><span>Vehicles crossed</span></div>
+  <div class="kpi"><b id="k-seen">0</b><span>Unique seen</span></div>
+  <div class="kpi"><b id="k-avg">0</b><span>Average load</span></div>
+  <div class="kpi"><b id="k-peak">0</b><span>Peak load</span></div>
+  <div class="kpi"><b id="k-time">0</b><span>Time analyzed</span></div>
+
+  <div class="card wide">
+    <h3>Traffic load over time <select id="session" onchange="load()" style="float:right"></select></h3>
+    <small>Each dot is one reading. Green = LOW, orange = MEDIUM, red = HIGH.</small>
+    <div class="chart"><canvas id="c-timeline"></canvas></div>
+  </div>
+
+  <div class="card">
+    <h3>Time spent at each density</h3>
+    <small>Share of all readings in the selected period.</small>
+    <div class="chart"><canvas id="c-mix"></canvas></div>
+  </div>
+
+  <div class="card">
+    <h3>Vehicles crossing the line</h3>
+    <small>Counted once each when they cross the red line. Photos have no crossings.</small>
+    <div class="chart"><canvas id="c-types"></canvas></div>
+  </div>
+
+  <div class="card wide">
+    <h3>Average load by hour of day</h3>
+    <small>Hours are when the analysis <b>ran</b>. This is only meaningful for a live camera left running over time;
+      an uploaded video is stamped with the time you uploaded it, not when it was recorded.</small>
+    <div class="chart"><canvas id="c-hourly"></canvas></div>
+  </div>
+
+  <div class="card wide">
+    <h3>All sessions</h3>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>#</th><th>When</th><th>Type</th><th>Source</th><th>Seconds</th><th>Seen</th><th>Avg load</th><th></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <p class="empty" id="empty" hidden>No sessions yet. Analyze a photo, a video or a live camera first.</p>
+  </div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const COL = { LOW: '#1f9d4a', MEDIUM: '#e08a00', HIGH: '#d32f2f' };
+const TYPES = ['car', 'motorcycle', 'bus', 'truck', 'bicycle'];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtSec = s => { s = Math.round(s || 0); return s >= 60 ? Math.floor(s / 60) + 'm ' + (s % 60) + 's' : s + 's'; };
+const fmtDur = s => { s = Math.round(s || 0); return s >= 3600 ? (s / 3600).toFixed(1) + ' h' : s >= 60 ? Math.round(s / 60) + ' min' : s + ' s'; };
+
+let charts = {}, timer = null, densities = [];
+
+function axes(extra) {
+  const t = css('--muted'), g = css('--line');
+  return {
+    x: Object.assign({ ticks: { color: t }, grid: { color: g } }, extra || {}),
+    y: Object.assign({ beginAtZero: true, ticks: { color: t, precision: 0 }, grid: { color: g } }, extra || {})
+  };
+}
+const legend = () => ({ labels: { color: css('--muted') } });
+
+function ensureCharts() {
+  if (charts.timeline) return;
+  if (typeof Chart === 'undefined') { document.body.insertAdjacentHTML('afterbegin',
+      '<p style="color:#d33;padding:10px">Chart.js could not load. Check your internet connection (or save chart.umd.min.js into the static folder).</p>'); throw new Error('no Chart.js'); }
+  const base = { responsive: true, maintainAspectRatio: false, animation: false };
+
+  charts.timeline = new Chart($('c-timeline'), { type: 'line',
+    data: { labels: [], datasets: [{ label: 'Traffic load', data: [], borderColor: css('--accent'),
+      backgroundColor: 'rgba(37,99,235,.12)', fill: true, tension: .25, pointRadius: 5, pointBackgroundColor: [] }] },
+    options: { ...base, scales: axes(), plugins: { legend: legend(), tooltip: { callbacks: {
+      afterLabel: ctx => 'Level: ' + (densities[ctx.dataIndex] || '') } } } } });
+
+  charts.mix = new Chart($('c-mix'), { type: 'doughnut',
+    data: { labels: ['Low', 'Medium', 'High'], datasets: [{ data: [0, 0, 0],
+      backgroundColor: [COL.LOW, COL.MEDIUM, COL.HIGH], borderWidth: 0 }] },
+    options: { ...base, plugins: { legend: legend() } } });
+
+  const a = axes(); a.x.stacked = true; a.y.stacked = true;
+  charts.types = new Chart($('c-types'), { type: 'bar',
+    data: { labels: TYPES, datasets: [
+      { label: 'Down', data: [], backgroundColor: '#2563eb' },
+      { label: 'Up', data: [], backgroundColor: '#8b5cf6' }] },
+    options: { ...base, scales: a, plugins: { legend: legend() } } });
+
+  charts.hourly = new Chart($('c-hourly'), { type: 'bar',
+    data: { labels: Array.from({ length: 24 }, (_, h) => String(h).padStart(2, '0') + 'h'),
+      datasets: [{ label: 'Average load', data: [], backgroundColor: css('--accent') }] },
+    options: { ...base, scales: axes(), plugins: { legend: legend() } } });
+}
+
+async function load() {
+  let d;
+  try {
+    const q = new URLSearchParams({ days: $('range').value });
+    if ($('session').value) q.set('session', $('session').value);
+    d = await (await fetch('/api/dash?' + q)).json();
+  } catch (e) { return; }
+  ensureCharts();
+
+  // number cards
+  const s = d.summary;
+  $('k-sessions').textContent = s.sessions;
+  $('k-cross').textContent = s.down + s.up;
+  $('k-seen').textContent = s.seen;
+  $('k-avg').textContent = s.avg_load;
+  $('k-peak').textContent = s.peak_load;
+  $('k-time').textContent = fmtDur(s.seconds);
+
+  // session picker (keeps your choice if it still exists)
+  const sel = $('session'), keep = String(d.session_id ?? '');
+  sel.innerHTML = d.sessions.map(r => `<option value="${r.id}">#${r.id} ${esc(r.source_name)} (${esc(r.source_type)})</option>`).join('');
+  if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
+
+  // timeline
+  densities = d.timeline.map(r => r.density);
+  charts.timeline.data.labels = d.timeline.map(r => fmtSec(r.video_sec));
+  charts.timeline.data.datasets[0].data = d.timeline.map(r => r.load);
+  charts.timeline.data.datasets[0].pointBackgroundColor = d.timeline.map(r => COL[r.density] || '#888');
+  charts.timeline.update();
+
+  // density mix
+  charts.mix.data.datasets[0].data = [s.mix.LOW, s.mix.MEDIUM, s.mix.HIGH];
+  charts.mix.update();
+
+  // vehicle types
+  charts.types.data.datasets[0].data = TYPES.map(t => (d.types[t] || {}).down || 0);
+  charts.types.data.datasets[1].data = TYPES.map(t => (d.types[t] || {}).up || 0);
+  charts.types.update();
+
+  // hourly
+  const hours = new Array(24).fill(null);
+  d.hourly.forEach(h => { hours[h.hour] = h.avg_load; });
+  charts.hourly.data.datasets[0].data = hours;
+  charts.hourly.update();
+
+  // table
+  $('rows').innerHTML = d.sessions.map(r => `<tr>
+    <td>${r.id}</td><td>${esc((r.started_at || '').replace('T', ' '))}</td><td>${esc(r.source_type)}</td>
+    <td>${esc(r.source_name)}</td><td>${r.duration_sec ?? ''}</td>
+    <td>${r.seen_total ?? ''}</td><td>${r.avg_load ?? ''}</td>
+    <td><a href="/api/export/${r.id}">CSV</a>
+        <button class="danger" title="Delete this session" onclick="del(${r.id})">Delete</button></td></tr>`).join('');
+  $('empty').hidden = d.sessions.length > 0;
+}
+
+async function del(id) {
+  if (!confirm('Delete session #' + id + ' and all its saved data? This cannot be undone.')) return;
+  const r = await fetch('/api/session/' + id, { method: 'DELETE' });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) alert(j.error || 'Could not delete.');
+  load();
+}
+
+function setAuto() {
+  if (timer) { clearInterval(timer); timer = null; }
+  if ($('auto').checked) timer = setInterval(load, 5000);
+}
+
+load();
+</script>
+</body>
+</html>

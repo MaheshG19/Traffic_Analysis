@@ -1,0 +1,610 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Traffic Management</title>
+<style>
+  [hidden] { display: none !important; }          /* the fix for the blank-space bug */
+  :root {
+    --bg:#f3f5f9; --card:#ffffff; --text:#162033; --muted:#64748b; --line:#e3e8ef;
+    --accent:#3b6cf6; --accent2:#6a8dff; --ok:#16a34a; --warn:#f59e0b; --bad:#dc2626; --stage:#0b0f14;
+    --shadow:0 1px 2px rgba(16,24,40,.06), 0 8px 24px rgba(16,24,40,.06);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#0e131a; --card:#161d27; --text:#e6ebf2; --muted:#8d9bb0; --line:#263142;
+            --accent:#5b8cff; --accent2:#7ea2ff; --shadow:0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.35); }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; background:var(--bg); color:var(--text); }
+  body.lock { overflow:hidden; }
+  a { color:var(--accent); text-decoration:none; }
+
+  .top { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 24px;
+         background:var(--card); border-bottom:1px solid var(--line); position:sticky; top:0; z-index:20; }
+  .brand { display:flex; align-items:center; gap:12px; }
+  .logo { width:38px; height:38px; border-radius:10px; display:grid; place-items:center; color:#fff; font-size:20px;
+          background:linear-gradient(135deg, var(--accent), var(--accent2)); }
+  .brand h1 { margin:0; font-size:17px; }
+  .brand p { margin:0; color:var(--muted); font-size:12px; }
+  nav { display:flex; align-items:center; gap:16px; }
+  .pill { display:inline-flex; align-items:center; gap:6px; padding:4px 11px; border-radius:999px; font-size:12px; font-weight:600;
+          background:var(--line); color:var(--muted); }
+  .pill.run  { background:rgba(59,108,246,.15); color:var(--accent); }
+  .pill.live { background:rgba(220,38,38,.15); color:var(--bad); }
+  .pill.done { background:rgba(22,163,74,.15); color:var(--ok); }
+  .pill.run::before, .pill.live::before { content:""; width:8px; height:8px; border-radius:50%; background:currentColor; animation:pulse 1.2s infinite; }
+  @keyframes pulse { 50% { opacity:.25; } }
+
+  .wrap { max-width:1440px; margin:0 auto; padding:18px 24px 40px; display:grid; gap:18px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; box-shadow:var(--shadow); }
+  .card h2 { margin:0 0 4px; font-size:15px; }
+
+  .btn { border:0; border-radius:9px; padding:9px 16px; font-weight:600; cursor:pointer; background:var(--accent); color:#fff;
+         font-size:14px; display:inline-flex; align-items:center; gap:6px; text-decoration:none; font-family:inherit; }
+  .btn.ghost { background:transparent; color:var(--text); border:1px solid var(--line); }
+  .btn.sm { padding:5px 10px; font-size:12.5px; }
+  .btn:disabled { opacity:.45; cursor:not-allowed; }
+  .btn:hover:not(:disabled) { filter:brightness(1.08); }
+
+  .tabs { display:inline-flex; background:var(--bg); border:1px solid var(--line); border-radius:11px; padding:4px; gap:4px; margin-bottom:14px; }
+  .tabs button { border:0; background:transparent; color:var(--muted); padding:8px 18px; border-radius:8px; cursor:pointer; font-weight:600; font-size:14px; font-family:inherit; }
+  .tabs button.on { background:var(--card); color:var(--text); box-shadow:var(--shadow); }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:stretch; }
+  .drop { flex:1; min-width:260px; border:2px dashed var(--line); border-radius:12px; padding:16px 18px; cursor:pointer; display:flex; align-items:center; gap:14px; transition:.15s; }
+  .drop:hover, .drop.over { border-color:var(--accent); background:rgba(59,108,246,.06); }
+  .drop .ico { font-size:26px; }
+  .drop b { display:block; } .drop small { color:var(--muted); }
+  input[type=text] { flex:1; min-width:220px; padding:11px 12px; border:1px solid var(--line); border-radius:10px; background:transparent; color:var(--text); font-size:14px; }
+  input[type=text]:focus { outline:2px solid var(--accent); outline-offset:-1px; }
+  .hint { color:var(--muted); font-size:12.5px; margin:10px 0 0; }
+
+  .status { display:flex; align-items:center; gap:8px; min-height:22px; margin:2px 0 12px; font-weight:500; }
+  .status::before { content:""; width:8px; height:8px; border-radius:50%; background:var(--muted); flex:none; }
+  .status.ok::before { background:var(--ok); } .status.err { color:var(--bad); } .status.err::before { background:var(--bad); }
+  .status:empty { display:none; }
+
+  .viewer { display:grid; grid-template-columns:minmax(0,1fr) 360px; gap:16px; }
+  @media (max-width: 980px) { .viewer { grid-template-columns:1fr; } }
+  .stage { position:relative; height:62vh; min-height:380px; background:var(--stage); border-radius:12px; overflow:hidden; display:flex; align-items:center; justify-content:center; }
+  #view, #player { width:100%; height:100%; object-fit:contain; background:var(--stage); }
+  .ph { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; color:#8d9bb0; text-align:center; padding:20px; }
+  .ph .big { font-size:46px; }
+  .toolbar { display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; }
+  .viewer.fs { position:fixed; inset:0; z-index:100; background:var(--bg); padding:14px; overflow:auto; align-content:start; border-radius:0; }
+  .viewer.fs .stage { height:calc(100vh - 86px); }
+
+  .side { display:flex; flex-direction:column; gap:12px; }
+  .cong { border-radius:12px; padding:12px 14px; color:#fff; background:#64748b; display:flex; justify-content:space-between; align-items:center; transition:background .3s; }
+  .cong small { opacity:.85; font-size:12px; display:block; }
+  .cong b { font-size:26px; letter-spacing:.5px; }
+  .cong.low { background:var(--ok); } .cong.medium { background:var(--warn); } .cong.high { background:var(--bad); }
+  .learn { font-size:12px; background:rgba(255,255,255,.22); padding:3px 9px; border-radius:999px; }
+  .gwrap { position:relative; padding-top:6px; }
+  .gauge { display:flex; height:10px; border-radius:6px; overflow:hidden; }
+  .gauge span { display:block; height:100%; }
+  .z-low { background:var(--ok); } .z-med { background:var(--warn); } .z-high { background:var(--bad); }
+  .marker { position:absolute; top:0; width:4px; height:22px; margin-left:-2px; border-radius:3px; background:var(--text); transition:left .5s; }
+  .glegend { display:flex; justify-content:space-between; font-size:11px; color:var(--muted); margin-top:4px; }
+  .kpis { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .kpi { border:1px solid var(--line); border-radius:10px; padding:9px 11px; }
+  .kpi b { display:block; font-size:21px; font-variant-numeric:tabular-nums; }
+  .kpi span { color:var(--muted); font-size:11.5px; }
+  .bar { height:8px; border-radius:6px; background:var(--line); overflow:hidden; margin-top:5px; }
+  .bar i { display:block; height:100%; width:0; background:linear-gradient(90deg, var(--accent), var(--accent2)); transition:width .5s; }
+  .lbl { font-size:12px; color:var(--muted); display:flex; justify-content:space-between; }
+  .chip { display:inline-flex; align-items:center; gap:6px; padding:3px 10px; border-radius:999px; border:1px solid var(--line); font-size:12px; margin:3px 4px 0 0; }
+  .chip i { width:8px; height:8px; border-radius:50%; }
+  canvas.spark { width:100%; height:70px; display:block; }
+
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:9px 8px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th { color:var(--muted); font-weight:600; font-size:12px; }
+  td.src { max-width:260px; overflow:hidden; text-overflow:ellipsis; }
+  td.acts { text-align:right; } td.acts .btn { margin-left:6px; }
+  .empty { color:var(--muted); text-align:center; padding:22px; }
+  .tbl { overflow-x:auto; }
+  .tag { padding:2px 9px; border-radius:999px; font-size:11.5px; font-weight:600; }
+  .tag.image { background:rgba(168,85,247,.15); color:#a855f7; } .tag.upload { background:rgba(59,108,246,.15); color:var(--accent); } .tag.live { background:rgba(220,38,38,.15); color:var(--bad); }
+
+  .modal { position:fixed; inset:0; background:rgba(5,10,20,.6); backdrop-filter:blur(3px); z-index:200; display:flex; align-items:center; justify-content:center; padding:18px; }
+  .sheet { background:var(--card); border-radius:16px; width:min(1100px,100%); max-height:94vh; overflow:auto; box-shadow:0 20px 60px rgba(0,0,0,.4); }
+  .sheet-head { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; padding:18px 20px 10px; }
+  .sheet-head h2 { margin:0; font-size:18px; } .sheet-head p { margin:2px 0 0; color:var(--muted); }
+  .x { border:0; background:var(--bg); color:var(--text); width:34px; height:34px; border-radius:50%; cursor:pointer; font-size:16px; }
+  .sheet-body { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr); gap:16px; padding:6px 20px 14px; }
+  @media (max-width: 800px) { .sheet-body { grid-template-columns:1fr; } }
+  .m-media { background:var(--stage); border-radius:12px; min-height:240px; display:flex; align-items:center; justify-content:center; overflow:hidden; }
+  .m-media img, .m-media video { width:100%; max-height:46vh; object-fit:contain; }
+  .nomedia { color:#8d9bb0; text-align:center; padding:24px; }
+  .mix { display:flex; height:12px; border-radius:7px; overflow:hidden; margin:6px 0 4px; }
+  .chartbox { position:relative; padding:0 20px 8px; }
+  canvas.big { width:100%; height:200px; display:block; }
+  .tip { position:absolute; top:6px; background:var(--card); border:1px solid var(--line); box-shadow:var(--shadow); padding:6px 10px; border-radius:8px; font-size:12px; pointer-events:none; width:130px; }
+  .sheet-foot { display:flex; gap:10px; justify-content:flex-end; padding:12px 20px 18px; flex-wrap:wrap; }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="brand">
+    <div class="logo">🚦</div>
+    <div><h1>AI Traffic Management</h1><p>Vehicle detection and congestion level</p></div>
+  </div>
+  <nav>
+    <span class="pill" id="pill">Idle</span>
+    <a href="/dashboard">Dashboard &rarr;</a>
+  </nav>
+</header>
+
+<main class="wrap">
+  <!-- controls -->
+  <section class="card">
+    <div class="tabs">
+      <button id="tab-upload" class="on" onclick="tab('upload')">Upload photo / video</button>
+      <button id="tab-live" onclick="tab('live')">Live camera</button>
+    </div>
+
+    <div id="panel-upload">
+      <div class="row">
+        <div class="drop" id="drop">
+          <span class="ico">📁</span>
+          <div><b id="fname">Drop a photo or video here, or click to choose</b>
+               <small>JPG, PNG, MP4, AVI, MOV</small></div>
+        </div>
+        <input type="file" id="file" accept="image/*,video/*" hidden>
+        <button class="btn" id="go" onclick="doUpload()">Analyze</button>
+        <button class="btn ghost" id="stop1" onclick="stopAll()" disabled>Stop</button>
+      </div>
+      <p class="hint">Photos give an instant result. Videos play live while they are analyzed, then you can download the detected video.</p>
+    </div>
+
+    <div id="panel-live" hidden>
+      <div class="row">
+        <input type="text" id="src" value="0" placeholder="0 = webcam, or http://192.168.x.x:8080/video">
+        <button class="btn" id="start" onclick="startLive()">Start</button>
+        <button class="btn ghost" id="stop2" onclick="stopAll()" disabled>Stop</button>
+      </div>
+      <p class="hint">Low-power mode: about 2 analyses per second. Use 0 for the built-in webcam, or the address your phone's IP-camera app shows (http:// or rtsp://).</p>
+    </div>
+  </section>
+
+  <!-- picture + numbers -->
+  <section class="card">
+    <div class="status" id="status"></div>
+    <div class="viewer" id="viewer">
+      <div>
+        <div class="stage" id="stage" ondblclick="toggleFull()">
+          <div class="ph" id="ph"><div class="big">🎥</div><b>Your detected result appears here</b>
+            <span>Upload a photo or video, or start a camera</span></div>
+          <img id="view" alt="Detected result" hidden>
+          <video id="player" controls playsinline hidden></video>
+        </div>
+        <div class="toolbar">
+          <button class="btn ghost" id="fsbtn" onclick="toggleFull()">⛶ Full screen</button>
+          <a class="btn" id="dl" hidden>Download</a>
+        </div>
+      </div>
+
+      <aside class="side">
+        <div class="cong" id="cong">
+          <div><small>Congestion</small><b id="level">—</b></div>
+          <span class="learn" id="learn" hidden>learning road…</span>
+        </div>
+        <div>
+          <div class="gwrap">
+            <div class="gauge"><span class="z-low" id="z-low"></span><span class="z-med" id="z-med"></span><span class="z-high" id="z-high"></span></div>
+            <div class="marker" id="marker" hidden></div>
+          </div>
+          <div class="glegend"><span>Low</span><span>Medium</span><span>High</span></div>
+        </div>
+        <div class="kpis">
+          <div class="kpi"><b id="k-load">—</b><span>Load now</span></div>
+          <div class="kpi"><b id="k-avg">—</b><span>Average load</span></div>
+          <div class="kpi"><b id="k-peak">—</b><span>Peak load</span></div>
+          <div class="kpi"><b id="k-road">—</b><span>On road now</span></div>
+          <div class="kpi"><b id="k-seen">—</b><span>Vehicles seen</span></div>
+          <div class="kpi"><b id="k-stop">—</b><span>Stopped</span></div>
+          <div class="kpi"><b id="k-fps">—</b><span>Speed (per sec)</span></div>
+          <div class="kpi"><b id="k-time">—</b><span>Video time (s)</span></div>
+        </div>
+        <div id="progwrap" hidden>
+          <div class="lbl"><span>Progress</span><span id="prog">0%</span></div>
+          <div class="bar"><i id="barfill"></i></div>
+        </div>
+        <div id="types"></div>
+        <div>
+          <div class="lbl"><span>Load over time</span></div>
+          <canvas class="spark" id="spark"></canvas>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- sessions -->
+  <section class="card">
+    <h2>Sessions</h2>
+    <div class="tbl">
+      <table>
+        <thead><tr><th>#</th><th>When</th><th>Type</th><th>Source</th><th>Length</th><th>Seen</th><th>Avg load</th><th></th></tr></thead>
+        <tbody id="hist"><tr><td colspan="8" class="empty">Loading…</td></tr></tbody>
+      </table>
+    </div>
+    <div style="text-align:center;margin-top:10px"><button class="btn ghost sm" id="more" onclick="histLimit += 10; loadHistory()" hidden>Show more</button></div>
+  </section>
+</main>
+
+<!-- session pop-up -->
+<div class="modal" id="modal" hidden onclick="if(event.target===this) closeModal()">
+  <div class="sheet" role="dialog" aria-modal="true">
+    <div class="sheet-head">
+      <div><h2 id="m-title"></h2><p id="m-sub"></p></div>
+      <button class="x" onclick="closeModal()" aria-label="Close">✕</button>
+    </div>
+    <div class="sheet-body">
+      <div class="m-media" id="m-media"></div>
+      <div>
+        <div class="kpis" id="m-kpis"></div>
+        <div class="lbl" style="margin-top:12px"><span>Time at each congestion level</span></div>
+        <div class="mix" id="m-mix"></div>
+        <div class="glegend" id="m-mixleg"></div>
+        <div class="lbl" style="margin-top:12px"><span>Most seen on the road at once</span></div>
+        <div id="m-peaks"></div>
+      </div>
+    </div>
+    <div id="m-chartwrap">
+      <div class="lbl" style="padding:0 20px"><span>Traffic load over time (hover for details)</span></div>
+      <div class="chartbox"><canvas class="big" id="m-chart"></canvas><div class="tip" id="tip" hidden></div></div>
+    </div>
+    <div class="sheet-foot">
+      <a class="btn" id="m-dl" hidden>Download</a>
+      <a class="btn ghost" id="m-csv">Export CSV</a>
+      <button class="btn ghost" onclick="closeModal()">Close</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const nice = n => String(n || '').replace(/^\d{9,}_/, '');
+const fmt = (v, d) => d === 0 ? String(Math.round(v)) : Number(v).toFixed(d);
+const fmtSec = s => { s = Math.round(s || 0); return s >= 60 ? Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') : s + 's'; };
+const fmtDur = s => { s = Math.round(s || 0); if (!s) return '—'; return s >= 3600 ? (s / 3600).toFixed(1) + ' h' : s >= 60 ? Math.floor(s / 60) + ' min ' + (s % 60) + ' s' : s + ' s'; };
+const fmtDate = t => (t || '').replace('T', ' ').slice(0, 16);
+const typeLabel = t => ({ image: 'Photo', upload: 'Video', live: 'Live' }[t] || t);
+const TYPE_COLOR = { car:'#22c55e', motorcycle:'#eab308', bus:'#f97316', truck:'#ef4444', bicycle:'#d946ef' };
+const LEVEL_COLOR = { LOW:'#16a34a', MEDIUM:'#f59e0b', HIGH:'#dc2626' };
+
+let token = null, poll = null, waited = 0, fails = 0, spark = [], histLimit = 10;
+let thr = { low: 3, med: 7 };
+
+/* ---------------- small helpers ---------------- */
+function tab(name) {
+  for (const n of ['upload', 'live']) {
+    $('tab-' + n).classList.toggle('on', n === name);
+    $('panel-' + n).hidden = n !== name;
+  }
+}
+function setStatus(msg, kind) { const s = $('status'); s.textContent = msg || ''; s.className = 'status ' + (kind || ''); }
+function setPill(text, mode) { const p = $('pill'); p.textContent = text; p.className = 'pill ' + mode; }
+function setBusy(busy) {
+  $('go').disabled = busy; $('start').disabled = busy;
+  $('stop1').disabled = !busy; $('stop2').disabled = !busy;
+}
+async function api(url, opts) {
+  const r = await fetch(url, opts);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || ('Error ' + r.status));
+  return j;
+}
+
+/* ---------------- file picking (click or drag and drop) ---------------- */
+const dz = $('drop'), fi = $('file');
+dz.addEventListener('click', () => fi.click());
+['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('over'); }));
+['dragleave', 'drop'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove('over'); }));
+dz.addEventListener('drop', e => { if (e.dataTransfer.files.length) { fi.files = e.dataTransfer.files; showFile(); } });
+fi.addEventListener('change', showFile);
+function showFile() {
+  const f = fi.files[0];
+  $('fname').textContent = f ? f.name + '  ·  ' + (f.size / 1048576).toFixed(1) + ' MB' : 'Drop a photo or video here, or click to choose';
+}
+
+/* ---------------- stage (picture / video area) ---------------- */
+function setDownload(url, label) {
+  const a = $('dl');
+  if (url) { a.href = url; a.textContent = '⬇ ' + label; a.hidden = false; }
+  else { a.hidden = true; a.removeAttribute('href'); }
+}
+function resetStage() {
+  const p = $('player'); p.pause(); p.removeAttribute('src'); p.load(); p.hidden = true;
+  const v = $('view'); v.onerror = null; v.removeAttribute('src'); v.hidden = true;
+  $('ph').hidden = false;
+  setDownload(null);
+  clearStats();
+}
+function toggleFull() {
+  const v = $('viewer');
+  if (v.classList.contains('fs')) {
+    v.classList.remove('fs'); $('fsbtn').textContent = '⛶ Full screen';
+    if (document.fullscreenElement) document.exitFullscreen();
+  } else {
+    v.classList.add('fs'); $('fsbtn').textContent = '✕ Exit full screen';
+    if (v.requestFullscreen) v.requestFullscreen().catch(() => {});
+  }
+  setTimeout(() => drawSpark(), 150);
+}
+document.addEventListener('fullscreenchange', () => {
+  if (!document.fullscreenElement && $('viewer').classList.contains('fs')) { $('viewer').classList.remove('fs'); $('fsbtn').textContent = '⛶ Full screen'; }
+});
+
+/* ---------------- numbers panel ---------------- */
+function setNum(id, v, d) {
+  const el = $(id);
+  if (v === null || v === undefined || Number.isNaN(v)) { el.textContent = '—'; el._v = undefined; return; }
+  const from = typeof el._v === 'number' ? el._v : v;
+  el._v = v;
+  if (from === v) { el.textContent = fmt(v, d); return; }
+  const t0 = performance.now();
+  const step = t => {
+    const k = Math.min(1, (t - t0) / 350);
+    el.textContent = fmt(from + (v - from) * k, d);
+    if (k < 1 && el._v === v) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+function drawGauge(load) {
+  const total = thr.med * 1.5;
+  const lw = thr.low / total * 100, mw = (thr.med - thr.low) / total * 100;
+  $('z-low').style.width = lw + '%'; $('z-med').style.width = mw + '%'; $('z-high').style.width = (100 - lw - mw) + '%';
+  const m = $('marker');
+  m.hidden = load === null || load === undefined;
+  if (!m.hidden) m.style.left = Math.min(100, load / total * 100) + '%';
+}
+function renderChips(types) {
+  const entries = Object.entries(types || {}).filter(([, n]) => n > 0);
+  $('types').innerHTML = entries.length
+    ? entries.map(([k, n]) => `<span class="chip"><i style="background:${TYPE_COLOR[k] || '#888'}"></i>${esc(k)} ${n}</span>`).join('')
+    : '<span class="lbl">No vehicles on the road right now</span>';
+}
+function clearStats() {
+  $('cong').className = 'cong'; $('level').textContent = '—'; $('learn').hidden = true;
+  for (const id of ['k-load','k-avg','k-peak','k-road','k-seen','k-stop','k-fps','k-time']) { const el = $(id); el.textContent = '—'; el._v = undefined; }
+  $('progwrap').hidden = true; $('barfill').style.width = '0'; $('types').innerHTML = '';
+  spark = []; drawGauge(null); drawSpark();
+}
+function renderStats(s) {
+  if (s.low_max) thr = { low: s.low_max, med: s.medium_max };
+  const lvl = s.density || '';
+  $('cong').className = 'cong ' + lvl.toLowerCase();
+  $('level').textContent = lvl || '—';
+  $('learn').hidden = !s.learning;
+  setNum('k-load', s.load, 1); setNum('k-avg', s.avg_load, 1); setNum('k-peak', s.peak_load, 1);
+  setNum('k-road', s.on_road, 0); setNum('k-seen', s.seen, 0); setNum('k-stop', s.stopped, 0);
+  setNum('k-fps', s.fps, 1); setNum('k-time', s.t, 1);
+  drawGauge(s.load);
+  renderChips(s.on_road_types);
+  if (s.progress !== undefined && s.progress !== null) {
+    $('progwrap').hidden = false; $('prog').textContent = s.progress + '%'; $('barfill').style.width = s.progress + '%';
+  }
+  if (s.running && s.load !== undefined && s.load !== null) {
+    spark.push({ y: s.load, level: lvl, on: s.on_road });
+    if (spark.length > 80) spark.shift();
+    drawSpark();
+  }
+}
+
+/* ---------------- tiny chart (no libraries) ---------------- */
+function drawChart(cv, pts, o = {}) {
+  const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+  if (!W || !H) return;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const mini = !!o.mini, m = mini ? { l: 4, r: 4, t: 6, b: 4 } : { l: 40, r: 12, t: 12, b: 24 };
+  const pw = W - m.l - m.r, ph = H - m.t - m.b;
+  const muted = css('--muted'), line = css('--line'), accent = css('--accent'), xl = o.xlabel || (x => String(x));
+  if (!pts.length) { g.fillStyle = muted; g.font = '12px system-ui'; g.fillText('Waiting for data…', m.l + 4, m.t + 16); cv._geo = null; return; }
+  const x0 = pts[0].x, x1 = pts[pts.length - 1].x, xr = (x1 - x0) || 1;
+  const ymax = Math.max(o.med || 0, ...pts.map(p => p.y), 1) * 1.12;
+  const X = x => m.l + (pts.length === 1 ? pw / 2 : (x - x0) / xr * pw), Y = y => m.t + ph - (y / ymax) * ph;
+  g.font = '11px system-ui'; g.lineWidth = 1;
+  if (!mini) {
+    g.strokeStyle = line; g.fillStyle = muted;
+    for (let i = 0; i <= 3; i++) {
+      const yy = m.t + ph - i / 3 * ph;
+      g.beginPath(); g.moveTo(m.l, yy); g.lineTo(W - m.r, yy); g.stroke();
+      g.textAlign = 'right'; g.fillText((ymax * i / 3).toFixed(1), m.l - 6, yy + 4);
+    }
+    g.textAlign = 'left'; g.fillText(xl(x0), m.l, H - 6); g.textAlign = 'right'; g.fillText(xl(x1), W - m.r, H - 6);
+  }
+  g.setLineDash([4, 4]);
+  [[o.low, LEVEL_COLOR.MEDIUM], [o.med, LEVEL_COLOR.HIGH]].forEach(([v, c]) => {
+    if (v && v < ymax) { g.strokeStyle = c; g.globalAlpha = .6; g.beginPath(); g.moveTo(m.l, Y(v)); g.lineTo(W - m.r, Y(v)); g.stroke(); g.globalAlpha = 1; }
+  });
+  g.setLineDash([]);
+  const grad = g.createLinearGradient(0, m.t, 0, m.t + ph);
+  grad.addColorStop(0, 'rgba(91,140,255,.35)'); grad.addColorStop(1, 'rgba(91,140,255,0)');
+  g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(X(p.x), Y(p.y)) : g.moveTo(X(p.x), Y(p.y)));
+  g.lineTo(X(x1), m.t + ph); g.lineTo(X(x0), m.t + ph); g.closePath(); g.fillStyle = grad; g.fill();
+  g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(X(p.x), Y(p.y)) : g.moveTo(X(p.x), Y(p.y)));
+  g.strokeStyle = accent; g.lineWidth = 2; g.stroke();
+  if (!mini) pts.forEach((p, i) => { g.beginPath(); g.arc(X(p.x), Y(p.y), i === o.hover ? 6 : 3.5, 0, 6.2832); g.fillStyle = LEVEL_COLOR[p.level] || '#888'; g.fill(); });
+  cv._geo = { pts, X };
+}
+function drawSpark() {
+  drawChart($('spark'), spark.map((p, i) => ({ ...p, x: i })), { mini: true, low: thr.low, med: thr.med });
+}
+function attachHover(cv, tip, optsFn) {
+  cv.onmousemove = e => {
+    const geo = cv._geo; if (!geo) return;
+    const r = cv.getBoundingClientRect(), mx = e.clientX - r.left;
+    let bi = 0, bd = 1e9;
+    geo.pts.forEach((p, i) => { const d = Math.abs(geo.X(p.x) - mx); if (d < bd) { bd = d; bi = i; } });
+    drawChart(cv, geo.pts, { ...optsFn(), hover: bi });
+    const p = geo.pts[bi];
+    tip.hidden = false;
+    tip.innerHTML = `<b>${fmtSec(p.x)}</b><br>Load ${p.y.toFixed(1)} · ${esc(p.level)}<br>On road ${p.on}`;
+    tip.style.left = Math.min(r.width - 130, Math.max(8, geo.X(p.x) - 55)) + 20 + 'px';
+  };
+  cv.onmouseleave = () => { tip.hidden = true; if (cv._geo) drawChart(cv, cv._geo.pts, optsFn()); };
+}
+
+/* ---------------- running an analysis ---------------- */
+function stopPolling() { if (poll) { clearInterval(poll); poll = null; } }
+function startPolling() { stopPolling(); waited = 0; fails = 0; poll = setInterval(tick, 700); }
+
+async function tick() {
+  let s;
+  try { s = await api('/api/stats?token=' + encodeURIComponent(token)); fails = 0; }
+  catch (e) { if (++fails > 6) setStatus('Lost contact with the app. Is "python app.py" still running?', 'err'); return; }
+  if (s.waiting) {                                           // our run has not started yet
+    if (++waited > 45) { stopPolling(); setBusy(false); setPill('Idle', ''); setStatus('The analysis did not start. Check the terminal window for the error.', 'err'); }
+    return;
+  }
+  renderStats(s);
+  if (s.running === false) finishRun(s);
+}
+
+function finishRun(s) {
+  stopPolling(); setBusy(false); loadHistory();
+  if (s.error) { setStatus(s.error, 'err'); setPill('Stopped', ''); } else { setPill('Done', 'done'); }
+  if (s.download) {
+    $('barfill').style.width = '100%'; $('prog').textContent = '100%';
+    setDownload(s.download.url, 'Download detected video');
+    let msg = 'Finished and saved as session #' + s.session_id + '.';
+    if (s.download.playable) {
+      $('view').removeAttribute('src'); $('view').hidden = true;
+      const p = $('player'); p.src = s.download.file_url; p.hidden = false; p.load();
+      msg += ' Press play to watch the detected video at normal speed.';
+    } else {
+      msg += ' Download the video and open it in VLC or a Windows media player (this PC cannot save browser-playable video).';
+    }
+    if (!s.error) setStatus(msg, 'ok');
+  } else if (!s.error && s.summary) {
+    setStatus('Finished and saved as session #' + s.session_id + '.', 'ok');
+  }
+}
+
+function showStream(url, live) {
+  token = Math.random().toString(36).slice(2);
+  const v = $('view');
+  $('ph').hidden = true; v.hidden = false;
+  v.onerror = () => { if (poll && !$('status').classList.contains('err')) setStatus('The stream stopped. Check the file or the camera.', 'err'); };
+  v.src = url + (url.includes('?') ? '&' : '?') + 'token=' + token;
+  setPill(live ? 'LIVE' : 'ANALYZING', live ? 'live' : 'run');
+  startPolling();
+}
+
+async function doUpload() {
+  const f = fi.files[0];
+  if (!f) { setStatus('Choose a photo or video first.', 'err'); return; }
+  const fd = new FormData(); fd.append('file', f);
+  setStatus('Uploading and analyzing…'); setBusy(true); resetStage();
+  try {
+    const r = await api('/api/upload', { method: 'POST', body: fd });
+    if (r.type === 'image') {
+      if (r.low_max) thr = { low: r.low_max, med: r.medium_max };
+      $('ph').hidden = true; $('view').hidden = false; $('view').src = r.result_url + '?t=' + Date.now();
+      setDownload(r.download_url, 'Download image');
+      renderStats({ density: r.density, load: r.load, avg_load: r.load, peak_load: r.load, on_road: r.total,
+                    seen: r.total, stopped: 0, fps: null, t: null, on_road_types: r.counts });
+      setStatus(r.total + ' vehicles found. Saved as session #' + r.session_id + '.', 'ok');
+      setPill('Photo analyzed', 'done'); setBusy(false); loadHistory();
+    } else {
+      setStatus('Analyzing video… the numbers update live.');
+      showStream(r.stream_url, false);
+    }
+  } catch (e) { setStatus(e.message, 'err'); setBusy(false); setPill('Idle', ''); }
+}
+
+function startLive() {
+  const src = $('src').value.trim() || '0';
+  setStatus('Connecting to the camera…'); setBusy(true); resetStage();
+  showStream('/stream/live?src=' + encodeURIComponent(src), true);
+}
+
+async function stopAll() {
+  if (!poll) { setStatus('Nothing is running.', ''); return; }
+  setStatus('Stopping…');
+  try { await api('/api/stop', { method: 'POST' }); } catch (e) {}
+}
+
+/* ---------------- sessions table ---------------- */
+async function loadHistory() {
+  try {
+    const rows = await api('/api/history?limit=' + histLimit);
+    $('hist').innerHTML = rows.length ? rows.map(r => `<tr>
+        <td>${r.id}</td><td>${esc(fmtDate(r.started_at))}</td>
+        <td><span class="tag ${esc(r.source_type)}">${esc(typeLabel(r.source_type))}</span></td>
+        <td class="src" title="${esc(nice(r.source_name))}">${esc(nice(r.source_name))}</td>
+        <td>${fmtDur(r.duration_sec)}</td><td>${r.seen_total ?? '—'}</td><td>${r.avg_load ?? '—'}</td>
+        <td class="acts"><button class="btn sm" onclick="openSession(${r.id})">View stats</button>
+          ${r.has_file ? `<a class="btn sm ghost" href="${esc(r.download_url)}">⬇ ${r.file_kind === 'image' ? 'Image' : 'Video'}</a>` : ''}</td></tr>`).join('')
+      : '<tr><td colspan="8" class="empty">No sessions yet. Analyze a photo, a video or a camera to see it here.</td></tr>';
+    $('more').hidden = rows.length < histLimit;
+  } catch (e) {}
+}
+
+/* ---------------- "View stats" pop-up ---------------- */
+let modalData = null;
+async function openSession(id) {
+  let d;
+  try { d = await api('/api/session/' + id); } catch (e) { setStatus(e.message, 'err'); return; }
+  modalData = d;
+  const s = d.session;
+  $('m-title').textContent = 'Session #' + s.id + ' · ' + nice(s.source_name);
+  $('m-sub').textContent = typeLabel(s.source_type) + ' · ' + fmtDate(s.started_at) + ' · ' + fmtDur(s.duration_sec);
+
+  const mm = $('m-media'), r = d.result;
+  if (r && r.kind === 'image') mm.innerHTML = `<img src="${esc(r.url)}" alt="Detected image">`;
+  else if (r && r.playable) mm.innerHTML = `<video src="${esc(r.url)}" controls playsinline preload="metadata"></video>`;
+  else if (r) mm.innerHTML = '<div class="nomedia">This video cannot play inside the browser.<br>Download it and open it in VLC or a Windows media player.</div>';
+  else mm.innerHTML = '<div class="nomedia">' + (s.source_type === 'live' ? 'Live sessions do not save a picture or video.' : 'No saved picture or video for this session.') + '</div>';
+  const dl = $('m-dl');
+  if (r) { dl.href = r.download_url; dl.textContent = '⬇ Download ' + (r.kind === 'image' ? 'image' : 'detected video'); dl.hidden = false; } else dl.hidden = true;
+  $('m-csv').href = '/api/export/' + id;
+
+  const kp = [[s.avg_load ?? '—', 'Average load'], [s.peak_load ?? '—', 'Peak load'], [s.seen_total ?? '—', 'Vehicles seen'],
+              [d.peaks.on_road ?? '—', 'Most on road at once'], [fmtDur(s.duration_sec), 'Length'], [d.peaks.stopped ?? '—', 'Most stopped at once']];
+  $('m-kpis').innerHTML = kp.map(([v, l]) => `<div class="kpi"><b>${esc(v)}</b><span>${l}</span></div>`).join('');
+
+  const lo = s.low_pct ?? 0, me = s.medium_pct ?? 0, hi = s.high_pct ?? 0;
+  $('m-mix').innerHTML = `<span style="width:${lo}%;background:${LEVEL_COLOR.LOW}"></span><span style="width:${me}%;background:${LEVEL_COLOR.MEDIUM}"></span><span style="width:${hi}%;background:${LEVEL_COLOR.HIGH}"></span>`;
+  $('m-mixleg').innerHTML = `<span>Low ${lo}%</span><span>Medium ${me}%</span><span>High ${hi}%</span>`;
+
+  const chips = ['car', 'motorcycle', 'bus', 'truck', 'bicycle'].filter(k => d.peaks[k]);
+  $('m-peaks').innerHTML = chips.length ? chips.map(k => `<span class="chip"><i style="background:${TYPE_COLOR[k]}"></i>${k} ${d.peaks[k]}</span>`).join('') : '<span class="lbl">No vehicles recorded</span>';
+
+  $('modal').hidden = false; document.body.classList.add('lock');
+  drawModalChart();
+}
+function drawModalChart() {
+  if (!modalData) return;
+  const d = modalData, tl = d.timeline;
+  $('m-chartwrap').hidden = tl.length < 2;
+  if (tl.length < 2) return;
+  const pts = tl.map(r => ({ x: r.video_sec, y: r.load, level: r.density, on: r.on_road }));
+  const opts = () => ({ low: d.low_max, med: d.medium_max, xlabel: fmtSec });
+  const cv = $('m-chart');
+  drawChart(cv, pts, opts());
+  attachHover(cv, $('tip'), opts);
+}
+function closeModal() {
+  $('modal').hidden = true; document.body.classList.remove('lock'); modalData = null;
+  $('m-media').innerHTML = '';                                   // stops any playing video
+}
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (!$('modal').hidden) closeModal();
+  else if ($('viewer').classList.contains('fs') && !document.fullscreenElement) toggleFull();
+});
+let rz = null;
+window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { drawSpark(); drawModalChart(); }, 150); });
+
+/* ---------------- start ---------------- */
+drawGauge(null); drawSpark(); renderChips(null); $('types').innerHTML = ''; setBusy(false); loadHistory();
+</script>
+</body>
+</html>
