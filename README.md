@@ -74,8 +74,8 @@ Default levels: load below 3 is **LOW**, below 7 is **MEDIUM**, otherwise **HIGH
 Developed and tested on Windows with Python 3.14, CPU only (no GPU needed).
 
 ```bash
-git clone https://github.com/<MaheshG19>/Traffic_Analysis.git
-cd ai-traffic-management-system
+git clone https://github.com/MaheshG19/Traffic_Analysis.git
+cd Traffic_Analysis
 
 python -m venv .venv
 .venv\Scripts\activate            # Windows PowerShell
@@ -134,7 +134,7 @@ Other speed settings: frames are analyzed at a reduced working width, uploaded v
 | Fine-tuned, run 1 | 0.10 | 42% | 75% |
 | Fine-tuned, run 2 | 0.10 | 44% | 71% |
 
-Fine-tuning on this small, varied dataset did **not** improve recall on unseen videos, and bus and truck recall got worse because of thin training data. The app therefore keeps the stock model with a lower motorcycle confidence threshold (0.10). Consequences:
+Fine-tuning on this small, varied dataset did **not** improve motorcycle recall on unseen videos, and truck recall dropped (bus recall also dropped at the stricter 0.25 threshold) because of thin training data. The app therefore keeps the stock model with a lower motorcycle confidence threshold (0.10). Consequences:
 
 - Density can be **under-reported** on roads full of two-wheelers filmed from above.
 - **Auto-rickshaws** are not a COCO class, so they are labeled truck, car or motorcycle inconsistently.
@@ -200,8 +200,5 @@ Folders created at runtime (git-ignored): `uploads/`, `static/results/`, `traffi
 
 ## Author
 
-<Mahesh> · <https://www.linkedin.com/in/maheshgaigol9>
+**Mahesh** · [LinkedIn](https://www.linkedin.com/in/maheshgaigol9)
 
-## Known limitations
-
-Motorcycle detection from high, top-down camera angles is the main weakness. On a held-out set of 28 images (200 motorcycles) from videos not used in any training, the stock YOLO11n model found about 45% of motorcycles at confidence 0.10 (65% precision) and 30% at 0.25 (85% precision). I labeled 150 images (about 3,000 boxes) and fine-tuned the model twice with different training settings. Neither run improved motorcycle recall on unseen videos, and bus/truck recall got worse because of thin training data. I kept the stock model with a lower motorcycle threshold. Density is therefore under-reported for two-wheeler-heavy roads from high angles. Planned improvements: a lower camera angle, or fine-tuning on frames from a single fixed camera.
